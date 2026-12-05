@@ -169,7 +169,7 @@ $('#authForm').onsubmit=async e=>{e.preventDefault();
   err.hidden=true;
   if(!email||password.length<6){err.hidden=false;err.textContent='Введи почту и пароль от 6 символов.';return}
   $('#a-submit').disabled=true;
-  const {data,error}=signUp?await sb.auth.signUp({email,password}):await sb.auth.signInWithPassword({email,password});
+  const {data,error}=signUp?await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}}):await sb.auth.signInWithPassword({email,password});
   $('#a-submit').disabled=false;
   if(error){err.hidden=false;err.textContent=error.message.includes('Invalid login')?'Неверная почта или пароль.':error.message;return}
   if(signUp&&!data.session){err.hidden=false;err.textContent='Аккаунт создан. Подтверди почту по ссылке из письма и войди.';}
