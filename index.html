@@ -70,6 +70,20 @@ body{font-family:var(--f-body);font-size:15px;line-height:1.45;min-height:100vh;
 .btn.danger{color:var(--out);border-color:var(--out)}
 .btn:disabled{opacity:.5}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.search{position:relative}
+.search input{padding-left:38px}
+.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;stroke:var(--muted);fill:none;stroke-width:2}
+.alerts{display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,rgba(240,195,90,.12),rgba(240,195,90,.04));border:1px solid rgba(240,195,90,.35);border-radius:18px;padding:14px 16px}
+.alerts h3{margin:0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
+.alert{display:flex;justify-content:space-between;gap:10px;align-items:baseline;background:none;border:0;padding:4px 0;color:var(--fg);font:inherit;text-align:left;cursor:pointer;width:100%}
+.alert b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.alert span{font-size:13px;white-space:nowrap}
+.alert .late{color:var(--out)} .alert .soon{color:var(--gold)}
+.person{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;cursor:pointer;text-align:left;color:var(--fg);font:inherit;width:100%}
+.person .row b{font-size:17px}
+.person .net{font-weight:700;font-size:18px;white-space:nowrap}
+.person .net.pos{color:var(--in)} .person .net.neg{color:var(--out)} .person .net.zero{color:var(--muted)}
+.crumb{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .empty{border:1px dashed var(--line);border-radius:18px;padding:24px;text-align:center;color:var(--muted)}
 .status{font-size:13px;color:var(--muted);text-align:center;margin:0}
 .fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));
@@ -126,12 +140,16 @@ textarea{resize:vertical;min-height:60px}
     <div class="tot in"><span>Мне должны</span><b class="num" id="totIn">0 ₸</b></div>
     <div class="tot out"><span>Я должен</span><b class="num" id="totOut">0 ₸</b></div>
   </section>
+  <section class="alerts" id="alerts" hidden></section>
+  <label class="search" aria-label="Поиск"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" placeholder="Поиск по имени или заметке" autocomplete="off"></label>
   <nav class="filters" id="filters">
     <button class="chip" data-f="open" aria-pressed="true">Активные</button>
     <button class="chip" data-f="in" aria-pressed="false">Мне должны</button>
     <button class="chip" data-f="out" aria-pressed="false">Я должен</button>
     <button class="chip" data-f="closed" aria-pressed="false">Закрытые</button>
+    <button class="chip" data-f="people" aria-pressed="false">По людям</button>
   </nav>
+  <div class="crumb" id="crumb" hidden></div>
   <section class="list" id="list"><div class="empty">Загружаю записи…</div></section>
   <p class="status" id="status" hidden></p>
 </div>
@@ -149,7 +167,9 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const dfmt=s=>s?new Date(s+'T00:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'}):'';
 const rem=r=>Math.max(0,(+r.amount||0)-(+r.paid||0));
 const isClosed=r=>r.closed||rem(r)<=0;
-let rows=[], filter='open', sb=null, signUp=false;
+let rows=[], filter='open', sb=null, signUp=false, query='', person=null;
+const addDays=(d,n)=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+n);return x.toLocaleDateString('sv-SE')};
+const norm=s=>(s||'').toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
 
 function status(t){const s=$('#status');s.hidden=!t;s.textContent=t||''}
 const cfg=window.DOLGI_CONFIG||{};
@@ -206,13 +226,48 @@ function render(){
   const other=Object.keys(CUR).filter(c=>c!=='KZT'&&((tin[c]||0)||(tout[c]||0)))
     .map(c=>{const v=(tin[c]||0)-(tout[c]||0);return (v>=0?'+':'−')+fmt(Math.abs(v),c)});
   $('#extra').textContent=other.length?'И в других валютах: '+other.join(' · '):'';
+  renderAlerts();
+  const crumb=$('#crumb');crumb.hidden=!person;crumb.textContent='';
+  if(person){const t=document.createElement('b');t.textContent=person;crumb.append(t,btn('Показать всех','',()=>{person=null;render()}))}
   const list=$('#list');list.textContent='';
-  const view=rows.filter(r=>filter==='closed'?isClosed(r):!isClosed(r)&&(filter==='open'||r.dir===filter))
+  const q=norm(query);
+  const match=r=>(!q||norm(r.name).includes(q)||norm(r.note).includes(q))&&(!person||norm(r.name)===norm(person));
+  if(filter==='people'&&!person){renderPeople(list,match);return}
+  const view=rows.filter(match).filter(r=>filter==='closed'?isClosed(r):filter==='people'?true:!isClosed(r)&&(filter==='open'||r.dir===filter))
     .sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||rem(b)-rem(a));
   if(!view.length){const e=document.createElement('div');e.className='empty';
-    e.textContent=filter==='closed'?'Закрытых долгов пока нет.':'Здесь пусто. Нажми «+ Новый долг», чтобы добавить запись.';list.append(e);return}
+    e.textContent=q?'Ничего не нашлось по запросу «'+query.trim()+'».':filter==='closed'?'Закрытых долгов пока нет.':'Здесь пусто. Нажми «+ Новый долг», чтобы добавить запись.';list.append(e);return}
   view.forEach(r=>list.append(card(r)));
 }
+function renderAlerts(){
+  const box=$('#alerts'),t=today(),soon=addDays(t,3);
+  const due=rows.filter(r=>!isClosed(r)&&r.due&&r.due<=soon).sort((a,b)=>a.due.localeCompare(b.due));
+  box.hidden=!due.length;box.textContent='';if(!due.length)return;
+  const h=document.createElement('h3');h.textContent=due.some(r=>r.due<t)?'Пора напомнить':'Скоро срок';box.append(h);
+  due.slice(0,5).forEach(r=>{const b=document.createElement('button');b.type='button';b.className='alert';
+    const n=document.createElement('b');n.textContent=(r.dir==='out'?'Ты → ':'')+r.name+' · '+fmt(rem(r),r.currency||'KZT');
+    const s=document.createElement('span');const late=r.due<t;s.className=late?'late':'soon';
+    const days=Math.round((new Date(r.due)-new Date(t))/864e5);
+    s.textContent=late?'просрочен '+(-days)+' дн.':days===0?'сегодня':days===1?'завтра':'через '+days+' дн.';
+    b.append(n,s);b.onclick=()=>{person=r.name;setFilter('open')};box.append(b)});
+}
+function renderPeople(list,match){
+  const map=new Map();
+  rows.filter(match).forEach(r=>{const k=norm(r.name);if(!map.has(k))map.set(k,{name:r.name,open:0,total:0,net:{},last:''});
+    const p=map.get(k);p.total++;if(r.created>p.last)p.last=r.created;
+    if(!isClosed(r)){p.open++;const c=r.currency||'KZT';p.net[c]=(p.net[c]||0)+(r.dir==='out'?-1:1)*rem(r)}});
+  const people=[...map.values()].sort((a,b)=>Math.abs(b.net.KZT||0)-Math.abs(a.net.KZT||0)||b.open-a.open);
+  if(!people.length){const e=document.createElement('div');e.className='empty';e.textContent=query?'Никого не нашлось.':'Пока нет ни одного человека.';list.append(e);return}
+  people.forEach(p=>{const el=document.createElement('button');el.type='button';el.className='person';
+    const curs=Object.keys(p.net).filter(c=>p.net[c]);const main=curs.length?curs.map(c=>(p.net[c]>0?'+':'−')+fmt(Math.abs(p.net[c]),c)).join(' · '):'Расчёт закрыт';
+    const k=curs.length?(p.net[curs[0]]>0?'pos':'neg'):'zero';
+    el.innerHTML='<div class="row"><b></b><span class="net num '+k+'"></span></div><div class="meta"></div>';
+    el.querySelector('b').textContent=p.name;el.querySelector('.net').textContent=main;
+    const who=!curs.length?'':p.net[curs[0]]>0?'должен тебе · ':'ты должен · ';
+    el.querySelector('.meta').textContent=who+'активных: '+p.open+' из '+p.total+(p.last?' · последняя запись '+dfmt(p.last):'');
+    el.onclick=()=>{person=p.name;render()};list.append(el)});
+}
+function setFilter(f){filter=f;document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.f===f));render()}
 function card(r){
   const c=document.createElement('article'),dir=r.dir==='out'?'out':'in',cur=r.currency||'KZT';
   c.className='card '+dir+(isClosed(r)?' closed':'');
@@ -298,8 +353,8 @@ function openPay(r){
   scrim.hidden=false;
 }
 
-$('#filters').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;filter=b.dataset.f;
-  document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b));render()});
+$('#filters').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;person=null;setFilter(b.dataset.f)});
+let qt;$('#q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{query=e.target.value;render()},120)});
 $('#addBtn').onclick=()=>openEdit(null);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
