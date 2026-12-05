@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Долги</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Долги">
+<meta name="theme-color" content="#070d0b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap">
+<style>
+/* Layout: one column — balance, totals, filters, debt cards, floating add button. Dark ledger with gold, matching the icon. */
+:root{
+  --bg:#070d0b; --surface:#101a16; --surface2:#16231e; --fg:#eef5f1; --muted:#8fa39a; --line:#22322b;
+  --gold:#f0c35a; --gold-deep:#b07a24; --gold-fg:#1c1204;
+  --in:#4fd99a; --in-soft:#143327; --out:#ff8a6b; --out-soft:#3a1e17;
+  --f-display:"Unbounded","Onest",system-ui,sans-serif;
+  --f-body:"Onest",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg)}
+body{font-family:var(--f-body);font-size:15px;line-height:1.45;min-height:100vh;
+  padding-top:max(14px,env(safe-area-inset-top));padding-bottom:calc(110px + env(safe-area-inset-bottom));
+  padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.num{font-variant-numeric:tabular-nums}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--f-display);font-weight:700;font-size:20px}
+.brand img{width:34px;height:34px;border-radius:9px}
+.ghost{font:inherit;font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer}
+.hero{display:flex;flex-direction:column;gap:6px;padding-top:6px}
+.eyebrow{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.balance{font-family:var(--f-display);font-weight:700;font-size:clamp(32px,10vw,46px);line-height:1.05;margin:0}
+.balance.pos{color:var(--in)} .balance.neg{color:var(--out)}
+.extra{color:var(--muted);font-size:14px;margin:0}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tot{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tot span{font-size:12px;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+.tot b{font-size:19px;font-weight:600;overflow-wrap:anywhere}
+.tot.in b{color:var(--in)} .tot.out b{color:var(--out)}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--gold);color:var(--gold-fg);border-color:var(--gold);font-weight:600}
+.list{display:flex;flex-direction:column;gap:10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.card.closed{opacity:.55}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.who{font-weight:600;font-size:17px;min-width:0;overflow-wrap:anywhere}
+.left{font-weight:700;font-size:18px;white-space:nowrap}
+.card.in .left{color:var(--in)} .card.out .left{color:var(--out)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin-right:6px}
+.card.in .tag{background:var(--in-soft);color:var(--in)} .card.out .tag{background:var(--out-soft);color:var(--out)}
+.meta{font-size:13px;color:var(--muted)} .late{color:var(--out);font-weight:600}
+.bar{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px}
+.card.in .bar i{background:var(--in)} .card.out .bar i{background:var(--out)}
+.note{font-size:14px;margin:0;overflow-wrap:anywhere}
+.hist{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:inherit;font-size:14px;font-weight:500;border-radius:12px;padding:9px 13px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+.btn.primary{background:var(--gold);color:var(--gold-fg);border-color:var(--gold);font-weight:600}
+.btn.danger{color:var(--out);border-color:var(--out)}
+.btn:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.empty{border:1px dashed var(--line);border-radius:18px;padding:24px;text-align:center;color:var(--muted)}
+.status{font-size:13px;color:var(--muted);text-align:center;margin:0}
+.fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));
+  font:inherit;font-weight:700;font-size:16px;background:linear-gradient(180deg,#ffd877,var(--gold));color:var(--gold-fg);border:0;border-radius:999px;padding:15px 28px;box-shadow:0 10px 30px rgba(240,195,90,.25);cursor:pointer}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{background:var(--surface);border-top:1px solid var(--line);width:100%;max-width:560px;border-radius:22px 22px 0 0;
+  padding:20px max(18px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));
+  display:flex;flex-direction:column;gap:12px;max-height:92vh;overflow:auto}
+.sheet h2{font-family:var(--f-display);font-size:18px;font-weight:500;margin:0}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0}
+input,select,textarea{font:inherit;font-size:16px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:11px 12px;width:100%;min-width:0}
+textarea{resize:vertical;min-height:60px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg button{font:inherit;font-size:14px;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+.seg button[aria-pressed="true"].in{background:var(--in-soft);border-color:var(--in);color:var(--in);font-weight:600}
+.seg button[aria-pressed="true"].out{background:var(--out-soft);border-color:var(--out);color:var(--out);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.three{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.err{color:var(--out);font-size:13px;margin:0}
+/* auth */
+.auth{max-width:400px;margin:8vh auto 0;display:flex;flex-direction:column;gap:14px;text-align:center}
+.auth img{width:96px;height:96px;border-radius:24px;margin:0 auto;box-shadow:0 12px 40px rgba(240,195,90,.2)}
+.auth h1{font-family:var(--f-display);font-size:26px;margin:4px 0 0}
+.auth p{color:var(--muted);margin:0}
+.auth form{display:flex;flex-direction:column;gap:10px;text-align:left;margin-top:6px}
+.link{background:none;border:0;color:var(--gold);font:inherit;font-size:14px;cursor:pointer;padding:6px}
+</style>
+</head>
+<body>
+<div id="authView" class="auth" hidden>
+  <img src="icon-512.png" alt="">
+  <h1>Долги</h1>
+  <p id="authLead">Войди, чтобы увидеть свои записи.</p>
+  <form id="authForm" novalidate>
+    <label>Почта<input id="a-email" type="email" autocomplete="username" required></label>
+    <label>Пароль<input id="a-pass" type="password" autocomplete="current-password" minlength="6" required></label>
+    <p class="err" id="a-err" hidden></p>
+    <button class="btn primary" type="submit" id="a-submit">Войти</button>
+  </form>
+  <button class="link" id="a-toggle" type="button">Нет аккаунта? Зарегистрироваться</button>
+</div>
+
+<div id="appView" class="wrap" hidden>
+  <div class="top">
+    <div class="brand"><img src="icon-180.png" alt="">Долги</div>
+    <button class="ghost" id="logout">Выйти</button>
+  </div>
+  <header class="hero">
+    <span class="eyebrow">Баланс в тенге</span>
+    <p class="balance num" id="balance">—</p>
+    <p class="extra num" id="extra"></p>
+  </header>
+  <section class="totals">
+    <div class="tot in"><span>Мне должны</span><b class="num" id="totIn">0 ₸</b></div>
+    <div class="tot out"><span>Я должен</span><b class="num" id="totOut">0 ₸</b></div>
+  </section>
+  <nav class="filters" id="filters">
+    <button class="chip" data-f="open" aria-pressed="true">Активные</button>
+    <button class="chip" data-f="in" aria-pressed="false">Мне должны</button>
+    <button class="chip" data-f="out" aria-pressed="false">Я должен</button>
+    <button class="chip" data-f="closed" aria-pressed="false">Закрытые</button>
+  </nav>
+  <section class="list" id="list"><div class="empty">Загружаю записи…</div></section>
+  <p class="status" id="status" hidden></p>
+</div>
+<button class="fab" id="addBtn" hidden>+ Новый долг</button>
+<div class="scrim" id="scrim" hidden><form class="sheet" id="sheet" novalidate></form></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+const CUR={KZT:'₸',USD:'$',EUR:'€',RUB:'₽'};
+const fmt=(n,c='KZT')=>{const s=Math.round(n).toLocaleString('ru-RU').replace(/ /g,' ');return c==='USD'?'$'+s:s+' '+CUR[c]};
+const today=()=>new Date().toLocaleDateString('sv-SE');
+const dfmt=s=>s?new Date(s+'T00:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'}):'';
+const rem=r=>Math.max(0,(+r.amount||0)-(+r.paid||0));
+const isClosed=r=>r.closed||rem(r)<=0;
+let rows=[], filter='open', sb=null, signUp=false;
+
+function status(t){const s=$('#status');s.hidden=!t;s.textContent=t||''}
+const cfg=window.DOLGI_CONFIG||{};
+if(!cfg.SUPABASE_URL||!window.supabase){
+  $('#authView').hidden=false;$('#authForm').hidden=true;$('#a-toggle').hidden=true;
+  $('#authLead').textContent='Приложение ещё настраивается. Загляни чуть позже.';return;
+}
+sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+
+/* ---------- auth ---------- */
+$('#a-toggle').onclick=()=>{signUp=!signUp;
+  $('#a-submit').textContent=signUp?'Создать аккаунт':'Войти';
+  $('#a-toggle').textContent=signUp?'Уже есть аккаунт? Войти':'Нет аккаунта? Зарегистрироваться';
+  $('#a-pass').autocomplete=signUp?'new-password':'current-password';$('#a-err').hidden=true};
+$('#authForm').onsubmit=async e=>{e.preventDefault();
+  const email=$('#a-email').value.trim(), password=$('#a-pass').value, err=$('#a-err');
+  err.hidden=true;
+  if(!email||password.length<6){err.hidden=false;err.textContent='Введи почту и пароль от 6 символов.';return}
+  $('#a-submit').disabled=true;
+  const {data,error}=signUp?await sb.auth.signUp({email,password}):await sb.auth.signInWithPassword({email,password});
+  $('#a-submit').disabled=false;
+  if(error){err.hidden=false;err.textContent=error.message.includes('Invalid login')?'Неверная почта или пароль.':error.message;return}
+  if(signUp&&!data.session){err.hidden=false;err.textContent='Аккаунт создан. Подтверди почту по ссылке из письма и войди.';}
+};
+$('#logout').onclick=async()=>{await sb.auth.signOut()};
+sb.auth.onAuthStateChange((_e,session)=>show(session));
+sb.auth.getSession().then(({data})=>show(data.session));
+
+let shownFor=null;
+function show(session){
+  const uid=session?.user?.id||null;
+  $('#authView').hidden=!!uid;$('#appView').hidden=!uid;$('#addBtn').hidden=!uid;
+  if(uid&&shownFor!==uid){shownFor=uid;load()}
+  if(!uid){shownFor=null;rows=[]}
+}
+
+/* ---------- data ---------- */
+async function load(){
+  const t=setTimeout(()=>status('Не удаётся связаться с облаком. Проверь интернет.'),10000);
+  const {data,error}=await sb.from('debts').select('*').order('inserted_at');
+  clearTimeout(t);
+  if(error){status('Не удалось загрузить записи: '+error.message);return}
+  status('');rows=data;render();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&shownFor)load()});
+
+function render(){
+  const tin={},tout={};
+  rows.forEach(r=>{if(isClosed(r))return;const c=r.currency||'KZT',m=r.dir==='out'?tout:tin;m[c]=(m[c]||0)+rem(r)});
+  const kIn=tin.KZT||0,kOut=tout.KZT||0,bal=kIn-kOut,b=$('#balance');
+  $('#totIn').textContent=fmt(kIn);$('#totOut').textContent=fmt(kOut);
+  b.textContent=(bal>0?'+':bal<0?'−':'')+fmt(Math.abs(bal));
+  b.className='balance num '+(bal>0?'pos':bal<0?'neg':'');
+  const other=Object.keys(CUR).filter(c=>c!=='KZT'&&((tin[c]||0)||(tout[c]||0)))
+    .map(c=>{const v=(tin[c]||0)-(tout[c]||0);return (v>=0?'+':'−')+fmt(Math.abs(v),c)});
+  $('#extra').textContent=other.length?'И в других валютах: '+other.join(' · '):'';
+  const list=$('#list');list.textContent='';
+  const view=rows.filter(r=>filter==='closed'?isClosed(r):!isClosed(r)&&(filter==='open'||r.dir===filter))
+    .sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||rem(b)-rem(a));
+  if(!view.length){const e=document.createElement('div');e.className='empty';
+    e.textContent=filter==='closed'?'Закрытых долгов пока нет.':'Здесь пусто. Нажми «+ Новый долг», чтобы добавить запись.';list.append(e);return}
+  view.forEach(r=>list.append(card(r)));
+}
+function card(r){
+  const c=document.createElement('article'),dir=r.dir==='out'?'out':'in',cur=r.currency||'KZT';
+  c.className='card '+dir+(isClosed(r)?' closed':'');
+  const pct=r.amount>0?Math.min(100,(+r.paid||0)/r.amount*100):0, late=r.due&&!isClosed(r)&&r.due<today();
+  c.innerHTML=`<div class="row"><div class="who"></div><div class="left num"></div></div>
+  <div class="meta num"><span class="tag"></span><span class="m"></span></div>
+  <div class="bar"><i style="width:${pct}%"></i></div><p class="note" hidden></p><ul class="hist" hidden></ul><div class="acts"></div>`;
+  c.querySelector('.who').textContent=r.name;
+  c.querySelector('.left').textContent=isClosed(r)?'Закрыт':fmt(rem(r),cur);
+  c.querySelector('.tag').textContent=dir==='out'?'Я должен':'Мне должны';
+  const m=c.querySelector('.m');m.append(`Всего ${fmt(r.amount,cur)} · возвращено ${fmt(r.paid||0,cur)}`);
+  if(r.due){m.append(' · ');const s=document.createElement('span');if(late)s.className='late';s.textContent=(late?'просрочен с ':'до ')+dfmt(r.due);m.append(s)}
+  if(r.note){const n=c.querySelector('.note');n.hidden=false;n.textContent=r.note}
+  const pays=Array.isArray(r.payments)?r.payments:[];
+  if(pays.length){const h=c.querySelector('.hist');h.hidden=false;
+    pays.slice(-3).forEach(p=>{const li=document.createElement('li');li.className='num';li.textContent=`${dfmt(p.date)} — ${fmt(p.amt,cur)}`;h.append(li)})}
+  const a=c.querySelector('.acts');
+  if(!isClosed(r))a.append(btn('Внести платёж','primary',()=>openPay(r)));
+  a.append(btn('Изменить','',()=>openEdit(r)));
+  if(isClosed(r))a.append(btn('Вернуть в активные','',()=>patch(r.id,{closed:false})));
+  return c;
+}
+function btn(t,cls,fn){const b=document.createElement('button');b.type='button';b.className='btn '+cls;b.textContent=t;b.onclick=fn;return b}
+async function patch(id,p){const {error}=await sb.from('debts').update(p).eq('id',id);if(error)throw error;await load()}
+
+/* ---------- sheets ---------- */
+const scrim=$('#scrim'),sheet=$('#sheet');
+function close(){scrim.hidden=true;sheet.innerHTML=''}
+scrim.addEventListener('click',e=>{if(e.target===scrim)close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!scrim.hidden)close()});
+const num=v=>parseFloat(String(v).replace(/\s/g,'').replace(',','.'));
+function showErr(t){const e=$('#f-err');e.hidden=false;e.textContent=t}
+
+function openEdit(r){
+  const isNew=!r;r=r||{dir:'in',currency:'KZT',amount:'',paid:0,name:'',note:'',due:'',created:today()};
+  let dir=r.dir==='out'?'out':'in';
+  sheet.innerHTML=`<h2>${isNew?'Новый долг':'Изменить долг'}</h2>
+  <div class="seg"><button type="button" class="in" data-d="in">Мне должны</button><button type="button" class="out" data-d="out">Я должен</button></div>
+  <label>Кто<input id="f-name" autocomplete="off" placeholder="Имя"></label>
+  <div class="three"><label>Сумма<input id="f-amount" inputmode="decimal" placeholder="0"></label>
+  <label>Валюта<select id="f-cur"><option value="KZT">₸ тенге</option><option value="USD">$ доллар</option><option value="EUR">€ евро</option><option value="RUB">₽ рубль</option></select></label></div>
+  <label>Уже возвращено<input id="f-paid" inputmode="decimal" placeholder="0"></label>
+  <div class="two"><label>Дата<input id="f-created" type="date"></label><label>Вернуть до<input id="f-due" type="date"></label></div>
+  <label>Заметка<textarea id="f-note" placeholder="За что, условия…"></textarea></label>
+  <p class="err" id="f-err" hidden></p>
+  <div class="acts"><button class="btn primary" type="submit">${isNew?'Добавить':'Сохранить'}</button><button class="btn" type="button" id="f-cancel">Отмена</button>
+  ${isNew?'':'<button class="btn danger" type="button" id="f-del">Удалить</button>'}</div>
+  <div id="f-confirm" hidden><p class="err">Удалить запись навсегда?</p><div class="acts"><button class="btn danger" type="button" id="f-yes">Да, удалить</button><button class="btn" type="button" id="f-no">Нет</button></div></div>`;
+  const segs=sheet.querySelectorAll('.seg button'),setDir=d=>{dir=d;segs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===d))};
+  segs.forEach(b=>b.onclick=()=>setDir(b.dataset.d));setDir(dir);
+  $('#f-name').value=r.name||'';$('#f-amount').value=r.amount||'';$('#f-paid').value=r.paid||'';$('#f-cur').value=r.currency||'KZT';
+  $('#f-created').value=r.created||'';$('#f-due').value=r.due||'';$('#f-note').value=r.note||'';
+  $('#f-cancel').onclick=close;
+  if(!isNew){$('#f-del').onclick=()=>{$('#f-confirm').hidden=false};$('#f-no').onclick=()=>{$('#f-confirm').hidden=true};
+    $('#f-yes').onclick=async()=>{const {error}=await sb.from('debts').delete().eq('id',r.id);if(error)return showErr('Не удалось удалить. Попробуй ещё раз.');close();load()}}
+  sheet.onsubmit=async e=>{e.preventDefault();
+    const amount=num($('#f-amount').value),paid=num($('#f-paid').value)||0,name=$('#f-name').value.trim();
+    if(!name)return showErr('Укажи, кто должен или кому ты должен.');
+    if(!(amount>0))return showErr('Сумма должна быть больше нуля.');
+    if(paid>amount)return showErr('Возвращено не может быть больше суммы долга.');
+    const data={name,dir,amount,paid,currency:$('#f-cur').value,created:$('#f-created').value||null,due:$('#f-due').value||null,note:$('#f-note').value.trim(),closed:paid>=amount};
+    const q=isNew?sb.from('debts').insert(data):sb.from('debts').update(data).eq('id',r.id);
+    const {error}=await q;if(error)return showErr('Не удалось сохранить: '+error.message);
+    close();load();
+  };
+  scrim.hidden=false;
+}
+function openPay(r){
+  const cur=r.currency||'KZT';
+  sheet.innerHTML=`<h2>Платёж: <span id="p-who"></span></h2><p class="extra num">Осталось ${fmt(rem(r),cur)}</p>
+  <div class="two"><label>Сумма<input id="p-amt" inputmode="decimal"></label><label>Дата<input id="p-date" type="date"></label></div>
+  <p class="err" id="f-err" hidden></p>
+  <div class="acts"><button class="btn primary" type="submit">Записать</button><button class="btn" type="button" id="p-all">Вся сумма</button><button class="btn" type="button" id="p-cancel">Отмена</button></div>`;
+  $('#p-who').textContent=r.name;$('#p-date').value=today();
+  $('#p-all').onclick=()=>{$('#p-amt').value=rem(r)};$('#p-cancel').onclick=close;
+  sheet.onsubmit=async e=>{e.preventDefault();
+    const amt=num($('#p-amt').value);
+    if(!(amt>0))return showErr('Введи сумму платежа.');
+    if(amt>rem(r))return showErr('Платёж больше остатка ('+fmt(rem(r),cur)+').');
+    const paid=(+r.paid||0)+amt,payments=[...(r.payments||[]),{amt,date:$('#p-date').value||today()}];
+    try{await patch(r.id,{paid,payments,closed:paid>=r.amount});close()}catch(err){showErr('Не удалось записать платёж.')}
+  };
+  scrim.hidden=false;
+}
+
+$('#filters').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;filter=b.dataset.f;
+  document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b));render()});
+$('#addBtn').onclick=()=>openEdit(null);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
